@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="barbell" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#06b6d4" />
+      <stop offset="1" stop-color="#7c3aed" />
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="url(#barbell)" stroke-linecap="round" stroke-linejoin="round" stroke-width="6">
+    <path d="M8 25v14m10-21v28m28-28v28m10-21v14M18 32h28" />
+  </g>
+</svg>

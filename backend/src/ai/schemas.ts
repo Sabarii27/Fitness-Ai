@@ -16,13 +16,13 @@ export const planSchema = z.object({
 
 export const reportSchema = z.object({ summary: s, suggestions: z.array(s).max(4) });
 
-export const samplePlan = (available: string[], sessionMinutes = 45): z.infer<typeof planSchema> => {
+export const samplePlan = (available: string[], sessionMinutes = 45, exerciseCount = 4): z.infer<typeof planSchema> => {
   const warmupMinutes = Math.min(5, Math.max(2, Math.round(sessionMinutes * 0.06)));
   const cooldownMinutes = warmupMinutes;
   const cardioMinutes = Math.min(20, Math.round(sessionMinutes * 0.2));
   const workoutMinutes = Math.max(4, sessionMinutes - warmupMinutes - cooldownMinutes - cardioMinutes);
-  const baseExerciseMinutes = Math.floor(workoutMinutes / 4);
-  const extraExerciseMinutes = workoutMinutes % 4;
+  const baseExerciseMinutes = Math.floor(workoutMinutes / exerciseCount);
+  const extraExerciseMinutes = workoutMinutes % exerciseCount;
   const sampleExercises = [
     { name: "Sit to stand", muscle: "Legs", instructions: "Rise from a chair and sit back slowly." },
     { name: "Wall push-up", muscle: "Chest", instructions: "Keep your body straight and press gently against a wall." },
@@ -38,7 +38,7 @@ export const samplePlan = (available: string[], sessionMinutes = 45): z.infer<ty
         focus: on ? "Full body (sample)" : "Rest and recovery",
         warmup: on ? `${warmupMinutes} minutes of easy marching` : "",
         cooldown: on ? `${cooldownMinutes} minutes of gentle stretching` : "",
-        exercises: on ? sampleExercises.map((exercise, index) => ({
+        exercises: on ? sampleExercises.slice(0, exerciseCount).map((exercise, index) => ({
           ...exercise,
           sets: 2,
           reps: "10",

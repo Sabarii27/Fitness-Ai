@@ -8,6 +8,7 @@ const schema = z.object({
   fullName: z.string().trim().min(2).max(80),
   age: z.coerce.number().int().min(18).max(100),
   gender: z.enum(["Prefer not to say", "Female", "Male", "Other"]),
+  condition: z.enum(["None", "PCOD / PMOS"]).default("None"),
   heightCm: z.coerce.number().min(100).max(250),
   weightKg: z.coerce.number().min(30).max(300),
   targetWeightKg: z.coerce.number().min(30).max(300),

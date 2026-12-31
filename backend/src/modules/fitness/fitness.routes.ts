@@ -30,6 +30,9 @@ const minutesIn = (text: string) => Number(text.match(/\b(\d+)\s*(?:minutes?|min
 const plannedMinutes = (day: z.infer<typeof planSchema>["days"][number]) =>
   day.exercises.reduce((total, exercise) => total + exercise.minutes, 0)
   + (day.cardio?.minutes ?? 0) + minutesIn(day.warmup) + minutesIn(day.cooldown);
+const nonConsecutivePair = (available: string[]) =>
+  DAYS.flatMap((day, index) => DAYS.slice(index + 2, index + 6).map((other) => [day, other] as const))
+    .find(([day, other]) => available.includes(day) && available.includes(other));
 
 async function migrateLegacyChats(userId: string) {
   const legacy = await Chat.find({ userId, conversationId: { $exists: false } }).sort({ createdAt: 1 }).lean();
@@ -91,23 +94,35 @@ fitnessRoutes.post("/plans/:month", limit, async (req, res) => {
   if (typeof sessionMinutes !== "number" || !Number.isFinite(sessionMinutes)) {
     throw stop(400, "Update your available session length before generating a plan");
   }
+  const condition = profile.condition ?? "None";
+  const strengthDays = condition === "PCOD / PMOS" ? nonConsecutivePair(sch.days) : undefined;
+  if (condition === "PCOD / PMOS" && !strengthDays) {
+    throw stop(400, "For a PCOD / PMOS plan, choose two available days with at least one rest day between them");
+  }
+  const exerciseCount = profile.gender === "Female" ? 3 : 4;
   const accepted = await Report.findOne({ userId, status: "accepted" }).sort({ createdAt: -1 });
-  const prompt = `Create a weekly workout, cardio and daily meal plan with 4 weekly progression notes. Days Monday to Sunday in order. Only these days have exercises: ${sch.days.join(", ")}. Every scheduled training day MUST include at least 4 distinct exercises. The total session duration is ${sessionMinutes} minutes: the sum of exercise minutes, cardio minutes, and minutes stated in warmup/cooldown must use 80-100% of that time and must not exceed it by more than 5 minutes. Include realistic sets, rest, and transitions in each exercise's minutes; do not make a short workout and cardio block that leaves most of the selected session unused. Scale cardio and exercise time to fit. Respect the user's fitness level, equipment, injuries, and approved adjustments. Profile: ${JSON.stringify(profile)}. Availability: ${JSON.stringify(sch)}. Approved adjustments: ${accepted?.suggestions.join("; ") ?? "none"}.`;
-  const sample = samplePlan(sch.days, sessionMinutes);
+  const exerciseRequirement = profile.gender === "Female"
+    ? "For this female user, start with exactly 3 distinct exercises per scheduled session (one fewer than the standard starting plan). Keep the selected training days and session duration unchanged."
+    : "Every scheduled training day MUST include at least 4 distinct exercises.";
+  const conditionGuidance = strengthDays
+    ? `Condition-specific PCOD / PMOS guidance: Gradually build toward 150 total minutes of moderate-intensity cardio per week across the four-week progression; do not jump immediately to that volume. Schedule muscle-strengthening on exactly these two non-consecutive available days: ${strengthDays.join(" and ")}. Use cardio and gentle mobility, not strength training, on other available days. Keep unavailable days as rest days. Give balanced, sustainable meals with protein and fibre, prefer whole grains and millets where suitable, and limit sugary and refined foods. Do not recommend crash, very-low-calorie, or fasting diets; do not give medicine or supplement advice; and never claim the plan cures or reverses the condition. Respect the user's injuries, allergies, diet preference, and rest days.`
+    : "";
+  const prompt = `Create a weekly workout, cardio and daily meal plan with 4 weekly progression notes. Days Monday to Sunday in order. Only these days have exercises: ${sch.days.join(", ")}. ${exerciseRequirement} ${conditionGuidance} Tailor exercise selection and workload to the user's current weight, target weight, fitness level, equipment, injuries, and approved adjustments; introduce workload gradually and do not assume weight alone determines ability. The total session duration is ${sessionMinutes} minutes: the sum of exercise minutes, cardio minutes, and minutes stated in warmup/cooldown must use 80-100% of that time and must not exceed it by more than 5 minutes. Include realistic sets, rest, and transitions in each exercise's minutes; do not make a short workout and cardio block that leaves most of the selected session unused. Scale cardio and exercise time to fit. Tailor meal choices to the user's diet and allergies, and tailor serving sizes and estimated calories to current weight, target weight, height, age, and stated goal. Include exactly five meals whose estimated calories total 1,500-4,500 kcal for the day. Recommend gradual, sustainable changes; do not infer a weight-loss goal from weight alone or suggest crash diets. Profile: ${JSON.stringify(profile)}. Availability: ${JSON.stringify(sch)}. Approved adjustments: ${accepted?.suggestions.join("; ") ?? "none"}.`;
+  const sample = samplePlan(sch.days, sessionMinutes, exerciseCount);
   let data = await askJson(planSchema, prompt, sample);
   const fitsSchedule = () => data.days
     .filter((day) => sch.days.includes(day.day))
-    .every((day) => day.exercises.length >= 4
+    .every((day) => (exerciseCount === 3 ? day.exercises.length === 3 : day.exercises.length >= 4)
       && plannedMinutes(day) >= sessionMinutes * 0.8
       && plannedMinutes(day) <= sessionMinutes + 5);
   if (!fitsSchedule() && !isMock) {
     data = await askJson(planSchema,
-      `${prompt}\nCorrection required: the previous result did not have at least four exercises on every scheduled day or did not use the selected session duration. Return a corrected plan meeting all constraints.`,
+      `${prompt}\nCorrection required: the previous result did not meet the scheduled-day exercise count or selected session duration. Return a corrected plan meeting all constraints.`,
       sample);
   }
   if (!fitsSchedule()) throw stop(502, "The generated workout did not fit your saved session length. Please try generating the plan again.");
   for (const d of data.days) if (!sch.days.includes(d.day)) { d.exercises = []; d.cardio = null; }
-  res.status(201).json({ data: await Plan.create({ userId, month: m, data, mock: isMock }) });
+  res.status(201).json({ data: await Plan.create({ userId, month: m, data, mock: isMock, condition }) });
 });
 
 fitnessRoutes.get("/logs", async (_req, res) => {

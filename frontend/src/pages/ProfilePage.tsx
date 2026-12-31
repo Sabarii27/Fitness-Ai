@@ -7,7 +7,6 @@ const inputs = [
   ["targetWeightKg", "Target weight (kg)", "number", 30, 300],
 ] as const;
 const selects = [
-  ["gender", "Gender (optional)", ["Prefer not to say", "Female", "Male", "Other"]],
   ["goal", "Fitness goal", ["General Fitness", "Weight Loss", "Weight Gain", "Muscle Building", "Weight Maintenance"]],
   ["experience", "Experience level", ["Beginner", "Intermediate", "Advanced"]],
   ["location", "Workout location", ["Home", "Gym", "Both"]],
@@ -25,10 +24,19 @@ export default function ProfilePage() {
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [gender, setGender] = useState("Prefer not to say");
+  const [condition, setCondition] = useState("None");
 
   useEffect(() => {
     api.get("/fitness-profile")
-      .then((r) => { setSaved(r.data.data); setStatus("ready"); })
+      .then((r) => {
+        const profile = r.data.data;
+        const savedGender = String(profile?.gender ?? "Prefer not to say");
+        setSaved(profile);
+        setGender(savedGender);
+        setCondition(savedGender === "Male" ? "None" : String(profile?.condition ?? "None"));
+        setStatus("ready");
+      })
       .catch((e) => { setMessage(errorText(e)); setIsError(true); setStatus("failed"); });
   }, []);
 
@@ -75,6 +83,23 @@ export default function ProfilePage() {
           <section className={sectionCls}>
             <h2 className={headingCls}>Training & diet preferences</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <label className={labelCls}>Gender
+                <select
+                  name="gender"
+                  value={gender}
+                  required
+                  onChange={(e) => {
+                    setGender(e.target.value);
+                    if (e.target.value === "Male") setCondition("None");
+                  }}
+                  className={box}
+                >
+                  <option>Prefer not to say</option>
+                  <option>Female</option>
+                  <option>Male</option>
+                  <option>Other</option>
+                </select>
+              </label>
               {selects.map(([name, label, options]) => (
                 <label key={name} className={`${labelCls} ${name === "diet" ? "sm:col-span-2" : ""}`}>{label}
                   <select name={name} defaultValue={saved?.[name]} className={box}>
@@ -88,6 +113,14 @@ export default function ProfilePage() {
           <section className={sectionCls}>
             <h2 className={headingCls}>Health & notes</h2>
             <div className="mt-4 grid gap-4">
+              {gender !== "Male" && (
+                <label className={labelCls}>Diagnosed health condition
+                  <select name="condition" value={condition} onChange={(e) => setCondition(e.target.value)} className={box}>
+                    <option>None</option>
+                    <option>PCOD / PMOS</option>
+                  </select>
+                </label>
+              )}
               {areas.map(([name, label]) => (
                 <label key={name} className={labelCls}>{label}
                   <textarea name={name} maxLength={500} defaultValue={saved?.[name]} className={`${box} min-h-24`} />

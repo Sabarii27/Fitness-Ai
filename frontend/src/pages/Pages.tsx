@@ -127,7 +127,7 @@ export function Availability() {
   );
 }
 
-type Plan = { mock: boolean; data: {
+type Plan = { mock: boolean; condition?: "None" | "PCOD / PMOS"; data: {
   days: { day: string; focus: string; warmup: string; cooldown: string;
     exercises: { name: string; muscle: string; sets: number; reps: string; restSec: number; minutes: number; difficulty: string; instructions: string }[];
     cardio: { activity: string; minutes: number; intensity: string; calories: number } | null }[];
@@ -193,22 +193,66 @@ function PlanImage({ name, fallback, className }: { name: string; fallback: stri
 export function PlanPage({ view }: { view: "workout" | "cardio" | "diet" }) {
   const { month } = useTodayInfo();
   const { data, busy, message, run } = useData<Plan>(`/plans/${month}`);
+  const [checkingRequirements, setCheckingRequirements] = useState(false);
+  const [requirementWarning, setRequirementWarning] = useState("");
   const title = view === "workout" ? "Workout plan" : view === "cardio" ? "Cardio plan" : "Meal plan";
   const subtitle = view === "workout"
     ? "Structured weekly strength sessions built around your schedule and limits."
     : view === "cardio"
       ? "Daily cardio intensity and duration matched to your fitness profile."
       : "Balanced daily meal suggestions with estimated calories and macros.";
+
+  async function createPlan() {
+    setRequirementWarning("");
+    setCheckingRequirements(true);
+    try {
+      const [profileResponse, availabilityResponse] = await Promise.all([
+        api.get("/fitness-profile"),
+        api.get(`/schedules/${month}`),
+      ]);
+      const missing: string[] = [];
+      if (!profileResponse.data.data) missing.push("your fitness profile");
+      if (!availabilityResponse.data.data?.days?.length) missing.push("your availability");
+      if (missing.length) {
+        setRequirementWarning(`Complete and save ${missing.join(" and ")} before generating a plan.`);
+        return;
+      }
+    } catch (error) {
+      setRequirementWarning(errorText(error));
+      return;
+    } finally {
+      setCheckingRequirements(false);
+    }
+    await run(() => api.post(`/plans/${month}`), "New plan saved");
+  }
+
   return (
     <div className="w-full space-y-5">
       <PageHeader
         eyebrow={`Your plan · ${month}`}
         title={title}
         subtitle={subtitle}
-        action={<button disabled={busy} className={`${btn} w-full sm:w-auto`} onClick={() => run(() => api.post(`/plans/${month}`), "New plan saved")}>{busy ? "Please wait…" : "Create a new plan"}</button>}
+        action={<button disabled={busy || checkingRequirements} className={`${btn} w-full sm:w-auto`} onClick={createPlan}>{checkingRequirements ? "Checking requirements…" : busy ? "Please wait…" : "Create a new plan"}</button>}
       />
       <Status busy={busy} message={message} />
+      {requirementWarning && (
+        <div role="alert" className="flex gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <span aria-hidden="true" className="text-lg font-bold leading-5">⚠</span>
+          <div>
+            <p className="font-semibold">{requirementWarning}</p>
+            <p className="mt-1">
+              Go to <Link to="/profile" className="font-semibold underline">Profile</Link> and{" "}
+              <Link to="/availability" className="font-semibold underline">Availability</Link> to complete and save them.
+            </p>
+          </div>
+        </div>
+      )}
       <Mock on={data?.mock} />
+      {data?.condition === "PCOD / PMOS" && (view === "workout" || view === "diet") && (
+        <p className="rounded-xl bg-amber-50 p-3.5 text-sm leading-6 text-amber-950">
+          General guidance, not medical advice. Check this plan with your doctor or dietitian.
+        </p>
+      )}
       {!data && !busy && <p className={`${formCard} text-sm text-slate-600`}>Create your profile and set your availability to build a plan tailored to you.</p>}
       {view === "workout" && data && <section className={formCard}>
         <h2 className={sectionHeading}>Your 4-week progression</h2>

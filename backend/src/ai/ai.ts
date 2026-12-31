@@ -28,10 +28,20 @@ export async function ask(prompt: string, messages?: { role: string; content: st
 
 export async function askJson<T>(schema: z.ZodType<T>, prompt: string, sample: T): Promise<T> {
   if (isMock) return sample;
-  const text = await ask(`${prompt}\nReply with JSON only, matching this JSON Schema:\n${JSON.stringify(z.toJSONSchema(schema))}`);
-  try {
-    return schema.parse(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)));
-  } catch {
-    throw fail("The AI returned an invalid or unsafe answer. Please try again.");
+  const jsonSchema = JSON.stringify(z.toJSONSchema(schema));
+  let correction = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const text = await ask(`${prompt}${correction}\nReply with JSON only, matching this JSON Schema:\n${jsonSchema}`);
+    try {
+      return schema.parse(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)));
+    } catch (error) {
+      if (!(error instanceof z.ZodError) && !(error instanceof SyntaxError)) throw error;
+      if (attempt === 1) throw fail("The AI returned an invalid or unsafe answer after a correction attempt. Please try again.");
+      const issues = error instanceof z.ZodError
+        ? error.issues.map((issue) => `${issue.path.join(".") || "response"}: ${issue.message}`).join("; ")
+        : "response was not valid JSON";
+      correction = `\nThe previous response failed validation (${issues}). Correct every issue and return the complete response.`;
+    }
   }
+  throw fail("The AI returned an invalid or unsafe answer after a correction attempt. Please try again.");
 }

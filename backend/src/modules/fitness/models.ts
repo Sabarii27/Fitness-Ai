@@ -10,7 +10,10 @@ log.index({ userId: 1, date: 1 }, { unique: true });
 
 export const Schedule = model("Schedule", schedule);
 export const Log = model("ProgressLog", log);
-export const Plan = model("FitnessPlan", new Schema({ userId, month: String, data: Schema.Types.Mixed, mock: Boolean }, opts));
+export const Plan = model("FitnessPlan", new Schema({
+  userId, month: String, data: Schema.Types.Mixed, mock: Boolean,
+  condition: { type: String, enum: ["None", "PCOD / PMOS"], default: "None" },
+}, opts));
 const chatConversation = new Schema({ userId, title: { type: String, required: true }, legacyDate: { type: String, default: undefined } }, opts);
 chatConversation.index({ userId: 1, updatedAt: -1 });
 chatConversation.index({ userId: 1, legacyDate: 1 }, { unique: true, partialFilterExpression: { legacyDate: { $type: "string" } } });

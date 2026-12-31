@@ -59,7 +59,21 @@ export default function App() {
     }
   }
 
-  if (loading) return <p className="p-8">Loading</p>;
+  if (loading) return (
+    <main role="status" aria-label="Loading FitAI" className="grid min-h-screen place-items-center overflow-hidden bg-gradient-to-br from-slate-950 via-[#101331] to-violet-950 px-6 text-white">
+      <div className="flex flex-col items-center text-center">
+        <div className="relative grid h-28 w-28 place-items-center">
+          <div className="absolute inset-0 rounded-full border-2 border-white/15 border-t-cyan-300 animate-spin" />
+          <div className="absolute inset-3 rounded-full bg-violet-500/20 blur-md" />
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="relative h-14 w-14 animate-pulse text-cyan-300">
+            <path d="M3 9v6m4-9v12m10-12v12m4-9v6M7 12h10" />
+          </svg>
+        </div>
+        <p className="mt-5 text-xl font-extrabold tracking-wide">FitAI</p>
+        <p className="mt-2 text-sm text-slate-300">Getting your training space ready…</p>
+      </div>
+    </main>
+  );
 
   if (!user) return (
     <Routes>
